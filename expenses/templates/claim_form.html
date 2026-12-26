@@ -29,7 +29,7 @@
   <div class="field" id="miles-field"{% if not mileage %} hidden{% endif %}>
     <label for="miles">Miles</label>
     <input id="miles" name="miles" value="{{ values.miles or '' }}" inputmode="decimal" placeholder="13.5" autocomplete="off" aria-describedby="miles-hint"{% if not mileage %} disabled{% endif %}>
-    <p class="hint" id="miles-hint">Paid at ${{ mileage_rate }} per mile, up to 1000 miles.</p>
+    <p class="hint" id="miles-hint">Paid at ${{ mileage_rate }} per mile, up to ${{ category_limits.mileage }} a claim.</p>
   </div>
   <div class="field">
     <label for="expense_date">Expense date</label>

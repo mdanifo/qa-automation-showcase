@@ -176,13 +176,15 @@ def test_a_mileage_claim_without_miles_is_refused(new_claim):
 
 
 def test_a_refused_claim_keeps_what_was_typed(new_claim):
+    """The quotes and the tag would cut the title short if the page did not escape them."""
+    title = 'Dinner at "Nonna" <b>for six</b>'
     spent_on = days_ago(5)
-    new_claim.fill_claim(title="Client dinner", amount="75.01", expense_date=spent_on)
+    new_claim.fill_claim(title=title, amount="75.01", expense_date=spent_on)
 
     new_claim.submit()
 
     expect(new_claim.error).to_be_visible()
-    expect(new_claim.title_field).to_have_value("Client dinner")
+    expect(new_claim.title_field).to_have_value(title)
     expect(new_claim.category_field).to_have_value("meals")
     expect(new_claim.amount_field).to_have_value("75.01")
     expect(new_claim.expense_date_field).to_have_value(spent_on.isoformat())

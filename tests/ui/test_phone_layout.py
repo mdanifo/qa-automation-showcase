@@ -6,6 +6,7 @@ Wide tables may scroll inside their own box; the page itself must not.
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.support import insert_claim
 from tests.ui.pages import BasePage
@@ -24,7 +25,7 @@ LONG_TITLE = "Return flight and two nights near the venue for the regional plann
     ],
 )
 def test_the_page_fits_a_phone_screen_without_sideways_scrolling(
-    role, path, db, sign_in, page, employee, manager, finance
+    role, path, db, sign_in, page, base_url, employee, manager, finance
 ):
     insert_claim(db, employee, "submitted", title=LONG_TITLE, category="travel", amount="1234.56")
     insert_claim(db, employee, "approved", title=LONG_TITLE, category="travel", amount="1234.56")
@@ -33,4 +34,5 @@ def test_the_page_fits_a_phone_screen_without_sideways_scrolling(
 
     page.goto(path)
 
+    expect(page).to_have_url(f"{base_url}{path}")  # not the sign-in page, which always fits
     assert BasePage(page).scroll_width() <= PHONE["width"]

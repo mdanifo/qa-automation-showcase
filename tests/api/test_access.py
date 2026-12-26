@@ -70,7 +70,12 @@ def test_a_cookie_naming_an_unknown_user_is_refused(api_as):
 
 @pytest.mark.catches("login-trusts-the-form")
 def test_the_sign_in_form_refuses_a_name_that_is_not_a_user(api_as):
-    resp = api_as(None).post("/login", data={"user": "nobody-by-this-name"})
+    """The second name holds a NUL, which Postgres refuses to look up at all."""
+    api = api_as(None)
 
-    assert (resp.status_code, resp.headers.get("set-cookie")) == (400, None)
-    assert "Pick a user from the list." in resp.text
+    unknown = api.post("/login", data={"user": "nobody-by-this-name"})
+    with_a_nul = api.post("/login", data={"user": "nobody\x00"})
+
+    replies = [(resp.status_code, resp.headers.get("set-cookie")) for resp in (unknown, with_a_nul)]
+    assert replies == [(400, None), (400, None)]
+    assert "Pick a user from the list." in unknown.text
