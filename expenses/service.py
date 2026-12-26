@@ -31,7 +31,7 @@ class User:
 
 def get_user(username: str | None) -> User | None:
     """Look up a user by username. Returns None for a missing or unknown name."""
-    if not username:
+    if not username or "\x00" in username:  # Postgres refuses a NUL, even in a comparison
         return None
     with db.connect() as conn:
         row = conn.execute(

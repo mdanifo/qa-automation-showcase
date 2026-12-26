@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from unittest.mock import ANY
 
 import pytest
@@ -114,11 +115,18 @@ def test_a_title_that_is_blank_or_over_80_characters_is_refused(title, api_as, e
 @pytest.mark.catches("control-chars-accepted")
 @pytest.mark.parametrize(
     "title",
-    [pytest.param("Team\x00lunch", id="nul-byte"), pytest.param("Team\x07lunch", id="bell")],
+    [
+        pytest.param("Team\x00lunch", id="nul-byte"),
+        pytest.param("Team\ud83dlunch", id="lone-surrogate"),
+    ],
 )
-def test_a_title_with_a_control_character_is_refused(title, api_as, employee):
-    """Postgres cannot store a NUL, so without this rule the request would end in a 500."""
-    resp = api_as(employee).create_claim(claim_body(title=title))
+def test_a_title_that_postgres_cannot_store_is_refused(title, api_as, employee):
+    """Without this rule the request would end in a 500.
+
+    json.dumps escapes both characters. httpx's own ``json=`` writes UTF-8, which
+    cannot hold a lone surrogate (half an emoji).
+    """
+    resp = api_as(employee).post("/api/claims", content=json.dumps(claim_body(title=title)))
 
     assert error_of(resp) == (422, "validation")
 

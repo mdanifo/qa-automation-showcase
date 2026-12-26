@@ -80,8 +80,8 @@ def test_a_reason_that_is_not_text_is_refused():
 CONTROL_CHARACTERS = [
     pytest.param("\x00", id="nul"),
     pytest.param("\x07", id="bell"),
-    pytest.param("\x1b", id="escape"),
     pytest.param("\x7f", id="delete"),
+    pytest.param("\ud83d", id="lone-surrogate"),  # half an emoji, refused by the same check
 ]
 
 

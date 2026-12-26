@@ -36,8 +36,11 @@ CENT = Decimal("0.01")
 _AMOUNT = re.compile(r"[0-9]+(\.[0-9]{1,2})?")
 _MILES = re.compile(r"[0-9]+(\.[0-9])?")
 _ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_CONTROL_IN_NOTE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # a reason may hold \t \n \r
+# \ud800-\udfff are lone surrogates (half an emoji): JSON can carry one, UTF-8 cannot.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f\ud800-\udfff]")
+_CONTROL_IN_NOTE = re.compile(  # a reason may hold \t \n \r
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]"
+)
 
 
 class ClaimError(Exception):
@@ -175,7 +178,10 @@ def parse_expense_date(text: object, today: date | None = None) -> date:
 
 
 def _refuse_control_characters(text: str, pattern: re.Pattern[str], field: str) -> None:
-    """Refuse control characters. Postgres cannot store a NUL, and nobody types the rest."""
+    """Refuse control characters and lone surrogates.
+
+    Postgres cannot store a NUL or a lone surrogate, and nobody types the rest.
+    """
     found = pattern.search(text) is not None
     if bugs.active("control-chars-accepted"):
         # SEEDED BUG control-chars-accepted: unchecked, a NUL reaches Postgres and the request 500s.

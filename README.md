@@ -4,6 +4,8 @@
 
 A small expense-reimbursement web app (FastAPI, Postgres, server-rendered pages) and the pytest and Playwright suite that tests it in six layers: unit, API, contract, database, CSV export and UI. The app carries sixteen seeded bugs behind an environment variable. CI runs the suite once per bug and fails the build unless every test written for that bug fails.
 
+Short on time? Four files show most of it: [`tests/db/test_concurrency.py`](tests/db/test_concurrency.py) (two payments racing for one claim, with no sleeps), [`tests/db/test_refused_actions.py`](tests/db/test_refused_actions.py) (a refused action leaves nothing behind), [`tests/ui/test_approvals.py`](tests/ui/test_approvals.py) (page objects in use) and [`scripts/prove_tests_fail.py`](scripts/prove_tests_fail.py).
+
 ## Proving the suite can fail
 
 A suite that passes proves nothing until it has been seen to fail. A test written to catch a seeded bug is marked `@pytest.mark.catches("<bug>")`. `scripts/prove_tests_fail.py` turns each bug on in turn with `SEEDED_BUG=<bug>`, runs the whole suite, and requires every marked test to fail. With no bug set, everything must pass.
@@ -40,7 +42,7 @@ A few guards keep the table honest:
 - Each bug is one `if bugs.active("<name>"):` branch in the app, at the spot where someone would plausibly make that mistake. Search the code for `SEEDED BUG`.
 - An unknown `SEEDED_BUG` value stops both the app and pytest at startup, and an unknown name in a `catches` marker is a collection error.
 - Only a failure counts. A marked test that errors in a fixture, or does not run, is reported as not caught.
-- The server fixture checks that the app under test reports the same seeded bug as the test run before any test runs.
+- The server fixture checks that the app under test reports the same seeded bug as the test run before any test uses it.
 - `tests/test_prove_script.py` runs a throwaway suite with one test of each outcome and checks that the prove script reads each one correctly from the JUnit XML.
 - The prove script writes the table above after a full run. `tests/test_readme.py` checks it, and the test counts below, against the collected suite, so adding or removing a test without rerunning the script fails the build.
 
@@ -50,7 +52,7 @@ A few guards keep the table honest:
 |---|---|---|
 | unit | 259 | The rules in `expenses/rules.py` with no server: amount parsing, category limits, mileage rounding, the 90-day date window, title and reason rules, transitions and visibility. Dates use a fixed today, one of them in a leap year. |
 | api | 201 | Status and error codes, who may see and do what, which error wins when several apply, totals, the sign-in form, and one claim's lifecycle read back after each step. |
-| contract | 64 | Every response against the JSON Schemas in `contracts/`, and the schemas themselves against near misses. |
+| contract | 64 | JSON responses, errors included, against the JSON Schemas in `contracts/`, and the schemas themselves against near misses. |
 | db | 56 | What Postgres holds after each action: the stored row, the audit trail, refused actions leaving nothing behind, integrity queries over a claim in every status, two requests racing for one claim, and the demo seed. The race tests hold the row lock themselves and release it once Postgres shows both requests waiting. |
 | export | 19 | The finance CSV: header, columns, which claims, order, money and date formats, access, and rows reconciled with the database. |
 | ui | 97 | Playwright against the server-rendered pages, through page objects in `tests/ui/pages/`: escaping on every page that shows a title, totals, form errors, sign-in, the approve and pay flows (including from a page that has gone stale), and no sideways scrolling at 375 px. |
@@ -80,7 +82,7 @@ You need Docker and Python 3.12 or newer.
 ```bash
 docker compose up -d db          # Postgres 16 on 127.0.0.1:5433
 python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
-.venv/bin/playwright install chromium
+.venv/bin/playwright install chromium      # on a new Linux machine, add --with-deps
 ```
 
 Then:
@@ -137,8 +139,9 @@ SEEDED_BUG=unescaped-title .venv/bin/python -m uvicorn expenses.main:app --port 
 - Amounts are strings like `"42.50"`, parsed with `Decimal` and stored as integer cents. A JSON number is refused.
 - Mileage pays $0.67 a mile, rounded half up: 13.5 miles is $9.05.
 - The expense date can be today or up to 90 days back, in UTC.
-- Titles are 1 to 80 characters and rejection reasons 1 to 500, after trimming. Control characters are refused (a NUL byte would otherwise fail in Postgres), except for line breaks and tabs in a reason.
+- Titles are 1 to 80 characters and rejection reasons 1 to 500, after trimming. Control characters are refused, except for line breaks and tabs in a reason, and so is a lone surrogate (half an emoji): Postgres cannot store that or a NUL byte.
 - A manager approves or rejects other people's submitted claims, not their own, and a rejection needs a reason. Finance pays approved claims only. Every change writes one row to the `claim_events` audit trail.
+- Employees see only their own claims; anyone else's is a 404. Managers list their own claims and everyone's submitted ones, finance lists approved and paid claims, and both can open any claim by id.
 
 ## Layout
 
@@ -151,7 +154,7 @@ expenses/               the app (FastAPI, Jinja templates, psycopg)
   db.py, schema.sql     connection, schema and demo users
   seed.py               python -m expenses.seed --demo
   templates/, static/   server-rendered pages, one CSS file, one small script
-contracts/              JSON Schemas for every response
+contracts/              JSON Schemas for the JSON responses
 tests/
   conftest.py           server per worker, database, users, the catches marker
   support/              API client, test-data builders, cleanup, UTC dates
